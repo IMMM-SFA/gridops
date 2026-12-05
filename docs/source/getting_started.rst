@@ -12,9 +12,10 @@ Each horizon dispatches generators and storage units to minimize the operating c
 transmission limits, generator ramp rates, hydro energy budgets among many other constraints.
 
 gridops is written in Python and builds its optimization models with
-`Pyomo <https://www.pyomo.org/>`_. Models can be solved with the open-source
-`HiGHS <https://highs.dev/>`_ solver (installed with gridops) or with the commercial
-`Gurobi <https://www.gurobi.com/>`_ solver.
+`Pyomo <https://www.pyomo.org/>`_ (default) or the optional
+`Pyoframe <https://pyoframe.com/>`_ backend. Models can be solved with the open-source
+`HiGHS <https://highs.dev/>`_ solver (installed with gridops) or with commercial
+solvers such as `Gurobi <https://www.gurobi.com/>`_.
 
 Model availability
 ------------------
@@ -64,10 +65,11 @@ To install the development version from GitHub instead:
    cd gridops
    pip install -e .
 
-Optional extras are available for development:
+Optional extras are available for the Pyoframe backend and development:
 
 .. code-block:: bash
 
+   pip install "gridops[pyoframe]"
    pip install "gridops[test]"
    pip install "gridops[docs]"
 
@@ -87,8 +89,9 @@ Solvers
    .. tab-item:: HiGHS (default)
 
       HiGHS is open source and is installed automatically through the ``highspy``
-      dependency. Select it with ``solver_name="appsi_highs"``. No license is
-      required.
+      dependency. Select it with ``solver_name="appsi_highs"`` (Pyomo backend,
+      default) or ``backend="pyoframe", solver_name="highs"`` (after installing
+      ``gridops[pyoframe]``). No license is required.
 
    .. tab-item:: Gurobi
 
@@ -101,7 +104,8 @@ Solvers
          pip install gurobipy
 
       Select ``solver_name="appsi_gurobi"`` (persistent APPSI interface, which
-      supports warm starts) or ``solver_name="gurobi"``.
+      supports warm starts) or ``solver_name="gurobi"`` with the Pyomo backend,
+      or ``backend="pyoframe", solver_name="gurobi"`` with Pyoframe.
 
 See :doc:`user_guide/solvers` for solver options, warm starts and the automatic retry
 logic.

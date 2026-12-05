@@ -4,6 +4,13 @@ from typing import Union
 from pyomo.opt import SolverFactory
 
 
+#: Modeling backends supported by gridops.
+SUPPORTED_BACKENDS = ("pyomo", "pyoframe")
+
+#: Solver names accepted when ``backend="pyoframe"``.
+PYOFRAME_SUPPORTED_SOLVERS = ("highs", "gurobi", "copt", "mosek", "ipopt")
+
+
 class GoSolver:
     """Wrapper around Pyomo's `SolverFactory`.
 

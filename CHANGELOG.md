@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Optional `pyoframe` modeling backend (`backend="pyoframe"` on `Model`,
+  installable via `pip install "gridops[pyoframe]"`) implementing the exact
+  U.S. Western Interconnection linear economic dispatch formulation using
+  Pyoframe (Polars + PyOptInterface). Supports HiGHS (`"highs"`), Gurobi
+  (`"gurobi"`), COPT (`"copt"`), Mosek (`"mosek"`), and Ipopt (`"ipopt"`),
+  including cold-start per-horizon rebuild, warm-start persistent basis reuse,
+  restart files, and automatic solver retry.
+- `SUPPORTED_BACKENDS` and `PYOFRAME_SUPPORTED_SOLVERS` constants in
+  `gridops.solvers`.
+- Serial Pyomo vs. Pyoframe benchmark script (`benchmarks/benchmark_pyoframe.py`)
+  and comprehensive unit, parity, warm-start, and restart tests in
+  `tests/test_pyoframe.py`.
+
 ## [1.1.0] - 2026-10-29
 
 This release removes BA-to-BA hurdle rates from the model. Configuration

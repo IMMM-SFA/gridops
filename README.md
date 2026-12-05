@@ -20,6 +20,12 @@
 pip install gridops
 ```
 
+To also install the optional [Pyoframe](https://pyoframe.com/) modeling backend (recommended for faster LP construction and lower memory usage):
+
+```bash
+pip install "gridops[pyoframe]"
+```
+
 ## Quickstart
 
 ```python
@@ -57,20 +63,29 @@ mwh_file: Output/mwh.parquet
 restart_file_directory: Restart/
 ```
 
-## Supported solvers
+## Supported backends and solvers
 
-| Solver | Interface | Notes |
-|--------|-----------|-------|
-| HiGHS  | `appsi_highs` | Open-source; installs automatically through the ``highspy`` dependency |
-| Gurobi | `appsi_gurobi` or `gurobi` | Commercial; requires a valid Gurobi license |
+`gridops` supports two optimization modeling backends via `backend=`:
 
-Users can pass any desired solver parameters via the `solver_params`:
+- **`"pyomo"` (default)**: Builds the LP with Pyomo and solves through Pyomo's APPSI or standard solver interfaces.
+- **`"pyoframe"` (optional, `pip install "gridops[pyoframe]"`)**: Builds the exact same LP with Pyoframe (Polars + PyOptInterface), enforcing variable caps as column bounds for faster construction, lower memory usage, and faster HiGHS solves.
+
+| Backend | Solver | `solver_name` | Notes |
+|---------|--------|---------------|-------|
+| `pyomo` (default) | HiGHS | `appsi_highs` (default) | Open-source; installs automatically through `highspy` |
+| `pyomo` | Gurobi | `appsi_gurobi` or `gurobi` | Commercial; requires a valid Gurobi license |
+| `pyoframe` | HiGHS | `highs` (default) | Open-source; installed with `gridops[pyoframe]` |
+| `pyoframe` | Gurobi, COPT, Mosek, Ipopt | `gurobi`, `copt`, `mosek`, `ipopt` | Requires the corresponding solver package/license |
+
+Users can pass any desired solver parameters via `solver_params` and switch backends with `backend="pyoframe"`:
 
 ```python
 model = go.Model(
-    solver_name="appsi_highs",
+    region="west",
+    problem="linear",
+    backend="pyoframe",
+    solver_name="highs",
     solver_params={"presolve": "on", "solver": "ipm", "time_limit": 3600},
-    ...
 )
 ```
 

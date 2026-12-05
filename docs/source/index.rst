@@ -18,8 +18,9 @@ Version |release| · `Source <https://github.com/IMMM-SFA/gridops>`_ · `Issues 
 **gridops** is a nodal grid operations model for three major U.S. interconnections
 (Western, Eastern, and ERCOT). It uses a linear DC Optimal Power Flow (DC-OPF)
 approximation to optimize hourly unit commitment and economic dispatch over a
-rolling horizon that you configure. Pyomo builds the model, which can be solved
-with the open-source (e.g., HiGHS) or commercial (e.g., Gurobi) solvers.
+rolling horizon that you configure. Models can be built with Pyomo (default)
+or the optional Pyoframe backend and solved with open-source (e.g., HiGHS) or
+commercial (e.g., Gurobi) solvers.
 
 gridops was created to:
 
@@ -84,9 +85,9 @@ How it works
 
    .. grid-item-card:: 2. Optimize
 
-      gridops builds one Pyomo DC-OPF model and solves it horizon by horizon. Before
-      each solve it updates the time-varying parameters and carries generator output
-      and storage state of charge forward.
+      gridops builds the DC-OPF model (with Pyomo or optional Pyoframe) and solves it
+      horizon by horizon, updating time-varying parameters and carrying generator
+      output and storage state of charge forward.
 
    .. grid-item-card:: 3. Analyze
 

@@ -7,7 +7,7 @@ import pyomo.environ
 
 from .configuration import *
 from .model import Model
-from .solvers import GoSolver
+from .solvers import GoSolver, PYOFRAME_SUPPORTED_SOLVERS, SUPPORTED_BACKENDS
 from .utilities import *
 
 __version__ = "1.1.0"
