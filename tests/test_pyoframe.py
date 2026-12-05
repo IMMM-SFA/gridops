@@ -237,41 +237,49 @@ class TestModelBackendValidation(unittest.TestCase):
     """Test Model backend selection, solver validation, and warmstart policy."""
 
     def test_defaults_remain_pyomo_appsi_highs(self):
+        """Model defaults to backend='pyomo', solver_name='appsi_highs', warmstart=False."""
         m = Model("west", "linear")
         self.assertEqual(m.backend, "pyomo")
         self.assertEqual(m.solver_name, "appsi_highs")
         self.assertFalse(m.warmstart)
 
     def test_pyoframe_default_solver_is_highs(self):
+        """Model with backend='pyoframe' defaults solver_name to 'highs'."""
         m = Model("west", "linear", backend="pyoframe")
         self.assertEqual(m.backend, "pyoframe")
         self.assertEqual(m.solver_name, "highs")
 
     def test_all_pyoframe_solvers_accepted(self):
+        """Every solver in PYOFRAME_SUPPORTED_SOLVERS is accepted by Model."""
         for solver in PYOFRAME_SUPPORTED_SOLVERS:
             m = Model("west", "linear", solver_name=solver, backend="pyoframe")
             self.assertEqual(m.solver_name, solver)
             self.assertEqual(m.backend, "pyoframe")
 
     def test_invalid_backend_raises(self):
+        """An unsupported modeling backend raises AssertionError."""
         with self.assertRaises(AssertionError):
             Model("west", "linear", backend="invalid_framework")
 
     def test_pyomo_solver_rejected_for_pyoframe(self):
+        """Pyomo-specific solver names raise AssertionError when backend='pyoframe'."""
         with self.assertRaises(AssertionError):
             Model("west", "linear", solver_name="appsi_highs", backend="pyoframe")
 
     def test_pyoframe_solver_rejected_for_pyomo(self):
+        """Pyoframe-specific solver names raise AssertionError when backend='pyomo'."""
         with self.assertRaises(AssertionError):
             Model("west", "linear", solver_name="highs", backend="pyomo")
 
     def test_supported_constants_exported(self):
+        """Backend and Pyoframe solver constants include expected entries."""
         self.assertIn("pyomo", SUPPORTED_BACKENDS)
         self.assertIn("pyoframe", SUPPORTED_BACKENDS)
         self.assertIn("highs", PYOFRAME_SUPPORTED_SOLVERS)
         self.assertIn("gurobi", PYOFRAME_SUPPORTED_SOLVERS)
 
     def test_resolve_warmstart_pyoframe_highs(self):
+        """_resolve_warmstart configures HiGHS options properly for Pyoframe."""
         m = Model("west", "linear", backend="pyoframe", solver_name="highs")
 
         # Cold start defaults to IPM + crossover
@@ -295,6 +303,7 @@ class TestModelBackendValidation(unittest.TestCase):
         self.assertEqual(sparams_simp["run_crossover"], "off")
 
     def test_resolve_warmstart_pyoframe_gurobi(self):
+        """_resolve_warmstart configures Gurobi LPWarmStart and PreDual for Pyoframe."""
         m = Model("west", "linear", backend="pyoframe", solver_name="gurobi")
 
         sname, sparams = m._resolve_warmstart(False)
@@ -319,6 +328,19 @@ class TestModelBackendValidation(unittest.TestCase):
         _, sparams_ws0 = m_ws0._resolve_warmstart(True)
         self.assertEqual(sparams_ws0["LPWarmStart"], 1)
 
+    def test_missing_pyoframe_raises_helpful_import_error(self):
+        """Missing pyoframe raises ImportError directly without triggering retry."""
+        from unittest import mock
+
+        m = Model("west", "linear", backend="pyoframe", solver_name="highs")
+        with mock.patch(
+            "gridops.west.linear_pyoframe._import_pyoframe",
+            side_effect=ImportError("pip install \"gridops[pyoframe]\""),
+        ):
+            with self.assertRaises(ImportError) as ctx:
+                m.run(config_file="nonexistent.yml", n_days=1, allow_retry=True)
+            self.assertIn("gridops[pyoframe]", str(ctx.exception))
+
 
 # ===========================================================================
 # Tests requiring optional pyoframe[highs] dependency
@@ -336,6 +358,7 @@ class TestBuildAndSolvePyoframeMinimal(unittest.TestCase):
         self.silent_opts = {"log_to_console": False, "output_flag": False}
 
     def test_build_returns_wrapper_with_positive_dims(self):
+        """build_west_linear_pyoframe returns a wrapper with positive LP dimensions."""
         wrapper = self.build_fn(self.data, horizon_hours=2, solver_params=self.silent_opts)
         self.assertGreater(wrapper.n_vars, 0)
         self.assertGreater(wrapper.n_constrs, 0)
@@ -343,6 +366,7 @@ class TestBuildAndSolvePyoframeMinimal(unittest.TestCase):
         self.assertEqual(wrapper.solver_name, "highs")
 
     def test_merit_order_demand_balance_and_positive_lmp(self):
+        """Minimal 1-bus solve respects merit order, meets demand, and yields positive LMPs."""
         wrapper = self.build_fn(self.data, horizon_hours=2, solver_params=self.silent_opts)
         wrapper.set_manual_inputs(
             demand={("bus_100011", 1): 50.0, ("bus_100011", 2): 50.0},
@@ -363,6 +387,7 @@ class TestBuildAndSolvePyoframeMinimal(unittest.TestCase):
         self.assertTrue(np.all(sol["mwh_th"] >= -1e-6))
 
     def test_persistent_in_place_update_and_re_solve(self):
+        """Persistent PyoframeWestModel updates demand in place and re-solves cleanly."""
         wrapper = self.build_fn(
             self.data,
             horizon_hours=2,
@@ -392,6 +417,7 @@ class TestBuildAndSolvePyoframeMinimal(unittest.TestCase):
         self.assertAlmostEqual(sol2["duals"][0, 0], 33.5, places=4)
 
     def test_horizon_hours_one_edge_case(self):
+        """Model builds and solves cleanly when horizon_hours=1 (no inter-hour constraints)."""
         wrapper = self.build_fn(self.data, horizon_hours=1, solver_params=self.silent_opts)
         wrapper.set_manual_inputs(
             demand={("bus_100011", 1): 80.0},
