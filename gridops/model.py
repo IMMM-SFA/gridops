@@ -4,6 +4,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 import numpy as np
 from gridops import configuration
+from gridops.solvers import GoSolver, PYOFRAME_SUPPORTED_SOLVERS, SUPPORTED_BACKENDS
 from gridops.utilities import get_prior_restart_file_day
 
 
@@ -40,21 +41,30 @@ class Model:
         Problem type. Supported: ``"linear"`` (LP - economic dispatch).
         Placeholder: ``"mixed_integer"`` (MILP - unit commitment ).
     solver_name:
-        Solver interface name.  One of ``"appsi_highs"`` (open-source), 
-        ``"appsi_gurobi"`` (commercial) or ``"gurobi"`` (commercial).  Default ``"appsi_highs"``.
+        Solver interface name. For ``backend="pyomo"`` (default), one of
+        ``"appsi_highs"`` (open-source), ``"appsi_gurobi"`` (commercial), or
+        ``"gurobi"`` (commercial); defaults to ``"appsi_highs"``. For
+        ``backend="pyoframe"``, one of ``"highs"`` (open-source), ``"gurobi"``,
+        ``"copt"``, ``"mosek"``, or ``"ipopt"``; defaults to ``"highs"``.
     solver_params:
-        Optional dict of solver option name → value pairs.  No defaults are
+        Optional dict of solver option name -> value pairs. No defaults are
         imposed by gridops; pass every required option explicitly.
     warmstart:
         If ``True``, start each horizon from the previous horizon's basis.
-        With ``"appsi_highs"`` this forces ``solver="simplex"`` and
-        ``run_crossover="off"``; with ``"appsi_gurobi"`` it sets
-        ``LPWarmStart=1`` (or keeps a user-supplied ``2``); ``"gurobi"`` is
-        switched to ``"appsi_gurobi"``. If ``False``, HiGHS defaults to
-        ``solver="ipm"`` with ``run_crossover="on"`` and its state is cleared
-        between horizons, while Gurobi uses ``LPWarmStart=0`` (APPSI only)
-        and ``PreDual=1`` unless set. Can be overridden per run in
-        :meth:`run`. Default ``False``.
+        With HiGHS (``"appsi_highs"`` or Pyoframe ``"highs"``) this forces
+        ``solver="simplex"`` and ``run_crossover="off"``; with ``"appsi_gurobi"``
+        or Pyoframe ``"gurobi"`` it sets ``LPWarmStart=1`` (or keeps a
+        user-supplied ``2``); Pyomo ``"gurobi"`` is switched to
+        ``"appsi_gurobi"``. If ``False``, HiGHS defaults to ``solver="ipm"``
+        with ``run_crossover="on"`` and starts each horizon clean (clearing
+        HiGHS state in Pyomo or rebuilding the lightweight model in Pyoframe),
+        while Gurobi uses ``LPWarmStart=0`` (persistent interfaces) and
+        ``PreDual=1`` unless set. Can be overridden per run in :meth:`run`.
+        Default ``False``.
+    backend:
+        Optimization modeling framework used to construct and solve the LP.
+        One of ``"pyomo"`` (default) or ``"pyoframe"`` (requires the optional
+        ``gridops[pyoframe]`` dependency).
     """
 
     #: Maximum random seed value accepted by HiGHS.
@@ -65,19 +75,37 @@ class Model:
         self,
         region: str,
         problem: str,
-        solver_name: str = "appsi_highs",
+        solver_name: Optional[str] = None,
         solver_params: Optional[Dict[str, Any]] = None,
         warmstart: bool = False,
+        backend: str = "pyomo",
     ) -> None:
         self.logger = logging.getLogger(__name__)
+
+        # ------------------------------------------------------------------
+        # Validate modeling backend
+        # ------------------------------------------------------------------
+        if backend not in SUPPORTED_BACKENDS:
+            raise AssertionError(
+                f"Backend '{backend}' is not supported. "
+                f"Choose from: {SUPPORTED_BACKENDS}"
+            )
+        self.backend = backend
 
         # ------------------------------------------------------------------
         # Select the launch function for the requested configuration
         # ------------------------------------------------------------------
         if region == "west" and problem == "linear":
-            from gridops.west.launch import west_linear
-            self._launch_fn = west_linear
-            self.logger.info(f"Configuration: U.S. Western Interconnection - Economic Dispatch")
+            if backend == "pyoframe":
+                from gridops.west.linear_pyoframe import west_linear_pyoframe
+                self._launch_fn = west_linear_pyoframe
+                self.logger.info(
+                    "Configuration: U.S. Western Interconnection - Economic Dispatch (backend=pyoframe)"
+                )
+            else:
+                from gridops.west.launch import west_linear
+                self._launch_fn = west_linear
+                self.logger.info("Configuration: U.S. Western Interconnection - Economic Dispatch")
 
         elif region in ("east", "ercot"):
             raise NotImplementedError(
@@ -97,10 +125,18 @@ class Model:
         # ------------------------------------------------------------------
         # Validate solver
         # ------------------------------------------------------------------
-        valid_solvers = ("appsi_highs", "appsi_gurobi", "gurobi")
+        if backend == "pyoframe":
+            if solver_name is None:
+                solver_name = "highs"
+            valid_solvers = PYOFRAME_SUPPORTED_SOLVERS
+        else:
+            if solver_name is None:
+                solver_name = "appsi_highs"
+            valid_solvers = GoSolver.SUPPORTED
+
         if solver_name not in valid_solvers:
             raise AssertionError(
-                f"Solver '{solver_name}' is not supported. "
+                f"Solver '{solver_name}' is not supported for backend '{backend}'. "
                 f"Choose from: {valid_solvers}"
             )
         self.solver_name   = solver_name
@@ -203,6 +239,8 @@ class Model:
             )
             self.logger.info("All horizons completed successfully.")
 
+        except ImportError:
+            raise
         except Exception as exc:
             if allow_retry:
                 self.retry(
@@ -219,7 +257,8 @@ class Model:
                 )
             else:
                 raise RuntimeError(
-                    "Simulation failed and retry is disabled. Aborting...")
+                    "Simulation failed and retry is disabled. Aborting..."
+                ) from exc
 
     # ======================================================================
     # Resolve warmstart settings
@@ -252,6 +291,42 @@ class Model:
         """
         solver_name = self.solver_name
         solver_params = dict(self.solver_params)
+
+        if self.backend == "pyoframe":
+            if solver_name == "highs":
+                if warmstart:
+                    solver_params["solver"] = "simplex"
+                    solver_params["run_crossover"] = "off"
+                    self.logger.info(
+                        "Warm start enabled: HiGHS solver set to simplex, "
+                        "crossover disabled."
+                    )
+                else:
+                    solver_params.setdefault("solver", "ipm")
+                    solver_params.setdefault("run_crossover", "on")
+
+                if solver_params.get("solver") == "simplex":
+                    solver_params["run_crossover"] = "off"
+
+            elif solver_name == "gurobi":
+                if warmstart:
+                    user_ws = solver_params.get("LPWarmStart")
+                    if user_ws == 0:
+                        self.logger.warning(
+                            "Solver parameter LPWarmStart is set to 1 since "
+                            "warmstart is True. Please set LPWarmStart to "
+                            "either 1 or 2 when warmstart is True."
+                        )
+                        solver_params["LPWarmStart"] = 1
+                    elif user_ws == 2:
+                        pass
+                    else:
+                        solver_params["LPWarmStart"] = 1
+                else:
+                    solver_params["LPWarmStart"] = 0
+                    solver_params.setdefault("PreDual", 1)
+
+            return solver_name, solver_params
 
         if solver_name == "appsi_highs":
             if warmstart:
@@ -317,7 +392,7 @@ class Model:
     def retry(
         self,
         config_file: Optional[str] = None,
-        solver_name: str = "appsi_highs",
+        solver_name: Optional[str] = None,
         n_days: int = 365,
         horizon_hours: int = 24,
         max_retries: int = 30,
@@ -370,6 +445,9 @@ class Model:
         **kwargs:
             Forwarded to the launch function.
         """
+        if solver_name is None:
+            solver_name = self.solver_name
+
         # Merge defaults
         opts = dict(HIGHS_RETRY_DEFAULTS)
         if retry_options is not None:
@@ -398,7 +476,7 @@ class Model:
             for seed in seeds:
                 trial_list.append({"Seed": seed})
 
-        else:
+        elif solver_name in ("appsi_highs", "highs"):
             # For HiGHS, sweep over algorithm and tolerance combinations
             seeds = [
                 int(np.random.randint(0, Model.MAX_RANDOM_SEED_HIGHS + 1))
@@ -447,6 +525,12 @@ class Model:
                     self.logger.warning(
                         f"[RETRY MODE] Unknown algorithm '{algo}', skipping."
                     )
+
+        else:
+            raise RuntimeError(
+                f"Automatic retry search grid is not defined for solver '{solver_name}'. "
+                "Run with allow_retry=False or use HiGHS/Gurobi."
+            )
 
         # Cap the trial list at max_retries
         if len(trial_list) > max_retries:
@@ -518,9 +602,14 @@ class Model:
                     raise last_exc
                 else:
                     # Vary seed and back off to previous restart
-                    self.solver_params["random_seed"] = int(
-                        np.random.randint(0, Model.MAX_RANDOM_SEED_HIGHS + 1)
-                    )
+                    if solver_name in ("appsi_gurobi", "gurobi"):
+                        self.solver_params["Seed"] = int(
+                            np.random.randint(0, Model.MAX_RANDOM_SEED_GUROBI + 1)
+                        )
+                    else:
+                        self.solver_params["random_seed"] = int(
+                            np.random.randint(0, Model.MAX_RANDOM_SEED_HIGHS + 1)
+                        )
                     self.run(
                         config_file=config_file,
                         restart_day=prior_day,

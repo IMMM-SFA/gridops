@@ -763,6 +763,12 @@ def west_linear(
         with open(restart_file, "rb") as fh:
             restart_data = cloudpickle.load(fh)
 
+        if restart_data.get("backend") == "pyoframe" or "model" not in restart_data:
+            raise ValueError(
+                "Restart file was created with the 'pyoframe' backend and cannot be "
+                "loaded by backend='pyomo'. Use fresh_start=True or backend='pyoframe'."
+            )
+
         model = restart_data["model"]
         mwh = restart_data["mwh"]
         flow = restart_data["flow"]

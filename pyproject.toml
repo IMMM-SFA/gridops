@@ -46,6 +46,9 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
+pyoframe = [
+  "pyoframe[highs]>=1.9.0",
+]
 test = [
   "pytest>=6.2.4",
   "pytest-cov>=2.12.1",
