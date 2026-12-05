@@ -15,8 +15,12 @@ The first horizon covers hours 1 to ``horizon_hours``. Every hour of every horiz
 output data. If ``24 * n_days`` is not a multiple of ``horizon_hours``, the leftover
 hours at the end are not simulated.
 
-The Pyomo model is built once. Before each solve, gridops updates the model's
-mutable parameters in place:
+With the default Pyomo backend, the model is built once and gridops updates its
+mutable parameters in place before each solve. With ``backend="pyoframe"``,
+gridops builds a fresh lightweight Pyoframe model for each horizon when
+``warmstart=False`` (avoiding stale solver state) or maintains one persistent
+model updated in place via PyOptInterface when ``warmstart=True``. In both
+backends, the same time-varying data is sliced for each horizon:
 
 .. list-table::
    :header-rows: 1
@@ -56,8 +60,11 @@ Restart files
 -------------
 
 Long simulations save their progress in restart files. These are cloudpickle files
-in ``restart_file_directory`` that hold the Pyomo model, the results so far, the input
-data and the solver settings used for each horizon.
+in ``restart_file_directory`` that hold the results so far, the input data, the
+solver settings used for each horizon, and the state needed to resume (the Pyomo
+``ConcreteModel`` for ``backend="pyomo"``, or the carry-over generation and storage
+state for ``backend="pyoframe"``, which rebuilds its model on resume). Restart
+files are specific to the backend that created them.
 
 .. list-table::
    :header-rows: 1

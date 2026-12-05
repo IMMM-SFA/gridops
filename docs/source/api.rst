@@ -20,6 +20,10 @@ Solvers
 
    .. autoattribute:: SUPPORTED
 
+.. autodata:: gridops.solvers.SUPPORTED_BACKENDS
+
+.. autodata:: gridops.solvers.PYOFRAME_SUPPORTED_SOLVERS
+
 Configuration
 -------------
 
@@ -67,6 +71,16 @@ documented for users who want to inspect or extend the optimization model.
    :no-members:
 
 .. autofunction:: gridops.west.linear.build_west_linear
+
+.. automodule:: gridops.west.linear_pyoframe
+   :no-members:
+
+.. autofunction:: gridops.west.linear_pyoframe.west_linear_pyoframe
+
+.. autofunction:: gridops.west.linear_pyoframe.build_west_linear_pyoframe
+
+.. autoclass:: gridops.west.linear_pyoframe.PyoframeWestModel
+   :members: n_vars, n_constrs, update_from_arrays, set_manual_inputs, solve, is_optimal, extract_solution
 
 Model constants
 ~~~~~~~~~~~~~~~
